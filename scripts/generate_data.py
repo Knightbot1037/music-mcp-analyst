@@ -141,7 +141,7 @@ def build_catalogue(rng: np.random.Generator, n_tracks: int = 600) -> pd.DataFra
                 return base
         return f"{artist} Untitled {len(used_titles) + 1}"
 
-    for genre, count in zip(genres, genre_counts):
+    for genre, count in zip(genres, genre_counts, strict=True):
         profile = GENRE_PROFILES[genre]
         remaining = int(count)
         while remaining > 0:
