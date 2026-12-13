@@ -1,0 +1,13 @@
+{
+  "seed": 20261213,
+  "tracks": 600,
+  "charted_tracks": 330,
+  "plays": 6500,
+  "first_play": "2025-12-01T10:12:35+05:30",
+  "last_play": "2026-11-30T23:56:15+05:30",
+  "overall_skip_rate": 0.2432,
+  "mean_valence": 0.5569,
+  "mean_energy": 0.5783,
+  "distinct_tracks_played": 335,
+  "plays_without_catalogue_match": 6
+}
