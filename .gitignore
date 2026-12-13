@@ -1,4 +1,25 @@
+# Python
 .venv/
-.env
+venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Secrets -- only .env.example is committed
+.env
+.env.local
+.streamlit/secrets.toml
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# NOTE: data/*.csv is intentionally tracked -- the sample spreadsheets are
+# small, and the grader needs them to run the app.
