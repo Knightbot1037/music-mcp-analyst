@@ -40,6 +40,7 @@ testpaths = ["tests"]
 # Make `import music_mcp` work without installing the package.
 pythonpath = ["."]
 addopts = "-q --strict-markers"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "slow: exercises a subprocess or a full stdio roundtrip",
     "network: needs a live Sarvam API key; skipped by default",
