@@ -62,8 +62,9 @@ SARVAM_CHAT_PATH = "/v2/chat/completions"
 SARVAM_MODEL = os.environ.get("SARVAM_MODEL", "sarvam-105b")
 SARVAM_TIMEOUT = float(os.environ.get("SARVAM_TIMEOUT", "90"))
 
-#: Hard cap on tool-calling round trips per user turn.
-MAX_TOOL_ITERATIONS = int(os.environ.get("MAX_TOOL_ITERATIONS", "8"))
+#: Hard cap on tool-calling round trips per user turn. Six is enough for an
+#: exploratory question (overview + three analyses + a comparison + answer).
+MAX_TOOL_ITERATIONS = int(os.environ.get("MAX_TOOL_ITERATIONS", "6"))
 
 
 # --- Analysis defaults -----------------------------------------------------
@@ -76,6 +77,26 @@ DEFAULT_EXCLUDE_RECENT_DAYS = int(os.environ.get("DEFAULT_EXCLUDE_RECENT_DAYS", 
 
 #: Cap on rows any single tool returns, to keep the model's context small.
 MAX_TOOL_ROWS = 50
+
+#: --- Guard rails -----------------------------------------------------------
+#: Longest question accepted. Anything past this is almost certainly a paste,
+#: and it would be paid for on every round trip of the turn.
+MAX_QUESTION_CHARS = int(os.environ.get("MAX_QUESTION_CHARS", "2000"))
+
+#: Turns allowed in one browser session before the user must clear it. Stops a
+#: runaway loop from quietly spending a budget.
+MAX_SESSION_TURNS = int(os.environ.get("MAX_SESSION_TURNS", "30"))
+
+#: Messages of history carried into the next turn. Older turns are dropped whole,
+#: and a tool result is never kept without the assistant call that produced it.
+MAX_HISTORY_MESSAGES = int(os.environ.get("MAX_HISTORY_MESSAGES", "24"))
+
+#: A single tool call may not run longer than this. All the tools are local and
+#: finish in milliseconds; a hang means something is wrong, not slow.
+TOOL_TIMEOUT_SECONDS = float(os.environ.get("TOOL_TIMEOUT_SECONDS", "30"))
+
+#: Track ids accepted in one ``create_playlist`` exclusion list.
+MAX_EXCLUDE_TRACKS = 200
 
 #: A period counts as a notable mood shift when mean valence or energy moves
 #: by at least this much against the previous period.

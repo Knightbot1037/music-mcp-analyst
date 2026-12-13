@@ -144,6 +144,92 @@ def compare_taste_with_charts(
     }
 
 
+def global_snapshot(catalogue: pd.DataFrame, top_n: int = 10) -> dict[str, Any]:
+    """Describe the catalogue itself -- what is charting, and which way it moves.
+
+    The catalogue is a **single weekly snapshot**, so everything here describes
+    one moment. There is no time series to average, which is the distinction
+    that stops the model hunting for "this year's global trend".
+    """
+    snapshot_dates = (
+        sorted(str(d) for d in catalogue["snapshot_date"].dropna().unique())
+        if "snapshot_date" in catalogue.columns
+        else []
+    )
+    snapshot = snapshot_dates[0] if snapshot_dates else None
+
+    charted = catalogue[catalogue["chart_rank"].notna()]
+    rising = catalogue[catalogue["trend"] == "rising"]
+    falling = catalogue[catalogue["trend"] == "falling"]
+
+    genres = (
+        catalogue.groupby("genre", observed=True)
+        .agg(
+            tracks=("track_id", "count"),
+            charted=("chart_rank", lambda values: int(values.notna().sum())),
+            mean_popularity=("popularity", "mean"),
+        )
+        .reset_index()
+    )
+    total_charted = int(genres["charted"].sum()) or 1
+    genres["charted_share"] = (genres["charted"] / total_charted).round(4)
+    genres["mean_popularity"] = genres["mean_popularity"].round(1)
+    genres = genres.sort_values("charted", ascending=False).head(top_n).reset_index(drop=True)
+
+    movers_columns = [c for c in ("track_name", "artist", "genre", "chart_rank", "rank_change", "popularity") if c in catalogue.columns]
+    climbers = (
+        catalogue[catalogue["trend"] == "rising"]
+        .sort_values("rank_change", ascending=False)
+        .head(top_n)[movers_columns]
+    )
+    fallers = (
+        catalogue[catalogue["trend"] == "falling"]
+        .sort_values("rank_change")
+        .head(top_n)[movers_columns]
+    )
+
+    popularity = catalogue["popularity"].dropna()
+    leader = genres.iloc[0]
+    summary = (
+        f"As of the {snapshot or 'latest'} chart week -- a single snapshot, not a time "
+        f"series -- {len(charted):,} of {len(catalogue):,} catalogue tracks are charting "
+        f"across {catalogue['genre'].nunique()} genres. "
+        f"{leader['genre']} carries the most chart weight "
+        f"({leader['charted_share']:.1%} of charted tracks). "
+        f"{len(rising)} tracks are climbing and {len(falling)} falling. "
+        f"Popularity averages {popularity.mean():.1f} (median {popularity.median():.0f})."
+    )
+    if not climbers.empty:
+        top = climbers.iloc[0]
+        summary += (
+            f" Biggest climber: {top['track_name']} by {top['artist']} "
+            f"(+{int(top['rank_change'])} places to #{int(top['chart_rank'])})."
+        )
+
+    return {
+        "summary": summary,
+        "snapshot_date": snapshot,
+        "totals": {
+            "catalogue_tracks": int(len(catalogue)),
+            "charted_tracks": int(len(charted)),
+            "rising_tracks": int(len(rising)),
+            "falling_tracks": int(len(falling)),
+            "genres": int(catalogue["genre"].nunique()),
+            "mean_popularity": round(float(popularity.mean()), 1),
+            "median_popularity": float(popularity.median()),
+        },
+        "genres": data.rows_or_empty(genres),
+        "top_climbers": data.rows_or_empty(climbers),
+        "top_fallers": data.rows_or_empty(fallers),
+        "meta": {
+            "top_n": top_n,
+            "is_snapshot": True,
+            "snapshot_dates": snapshot_dates,
+            "note": "global_trends is one chart week; it has no time series.",
+        },
+    }
+
+
 def resolve_targets(
     mood: str | None = None,
     target_energy: float | None = None,

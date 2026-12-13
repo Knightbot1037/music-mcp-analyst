@@ -1,6 +1,6 @@
 """The MCP tool surface.
 
-Eleven functions, each one a thin translation layer: validate the arguments,
+Twelve functions, each one a thin translation layer: validate the arguments,
 call exactly one library function, shape the payload, and make the call
 traceable. No analysis logic lives here -- that is what makes these functions
 directly testable without an MCP server or a model in the loop.
@@ -465,6 +465,15 @@ def create_playlist(
     per-artist / per-genre caps are respected. The list is ordered as an energy arc.
     """
     started = time.perf_counter()
+
+    # Fail loudly rather than truncate: silently dropping ids would re-admit a
+    # track the caller asked to exclude.
+    if exclude_tracks and len(exclude_tracks) > config.MAX_EXCLUDE_TRACKS:
+        raise ToolError(
+            f"exclude_tracks accepts at most {config.MAX_EXCLUDE_TRACKS} ids, got "
+            f"{len(exclude_tracks)}. Pass the previous playlist's ids, not the whole library."
+        )
+
     plays, catalogue = _load()
 
     if mood is not None:
@@ -507,7 +516,32 @@ def create_playlist(
 
 
 # ---------------------------------------------------------------------------
-# 11. Escape hatch
+# 11. The catalogue itself
+# ---------------------------------------------------------------------------
+
+
+def get_global_trends(top_n: int = 10) -> dict[str, Any]:
+    """Describe the global catalogue: which genres carry the chart weight, how popularity is
+    distributed, how many tracks are climbing or falling, and the biggest movers.
+
+    The catalogue is a SINGLE weekly snapshot, so this describes one moment rather than a
+    trend over time. Use it for "what's big right now", not "how did the charts change".
+    """
+    started = time.perf_counter()
+    _, catalogue = _load()
+    result = trends.global_snapshot(catalogue, top_n=min(top_n, config.MAX_TOOL_ROWS))
+    return _finish(
+        result,
+        "get_global_trends",
+        {"top_n": top_n},
+        started,
+        rows=len(result.get("genres", [])),
+        snapshot=result.get("snapshot_date"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 12. Escape hatch
 # ---------------------------------------------------------------------------
 
 _NUMERIC_OPERATORS = {">", ">=", "<", "<="}
@@ -665,5 +699,6 @@ TOOLS = (
     compare_taste_with_charts,
     find_trending_matches,
     create_playlist,
+    get_global_trends,
     run_aggregate_query,
 )

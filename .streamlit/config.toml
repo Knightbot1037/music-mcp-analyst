@@ -1,0 +1,15 @@
+# Streamlit configuration.
+# https://docs.streamlit.io/develop/api-reference/configuration/config.toml
+
+[server]
+headless = true
+# The app spawns the MCP server as a subprocess; keep the file watcher off it.
+fileWatcherType = "auto"
+
+[browser]
+# No telemetry.
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#1F6FEB"

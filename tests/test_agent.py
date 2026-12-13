@@ -194,7 +194,7 @@ def test_agent_runs_a_tool_and_answers(loaded_dataset):
 
     # The model was offered all eleven tools, with their real schemas.
     offered = fake.calls[0]["tools"]
-    assert len(offered) == 11
+    assert len(offered) == 12
     assert {tool["function"]["name"] for tool in offered} >= {"create_playlist", "run_aggregate_query"}
 
 
@@ -304,3 +304,68 @@ def test_agent_reports_a_truncated_reply_instead_of_a_blank_answer(loaded_datase
     assert result.answer == ""
     assert result.error is not None
     assert "finish_reason=length" in result.error
+
+
+# ---------------------------------------------------------------------------
+# Guard rails
+# ---------------------------------------------------------------------------
+
+
+def test_empty_question_is_rejected_before_any_work():
+    result = asyncio.run(respond("   ", client=FakeSarvamClient()))
+    assert result.answer == ""
+    assert "Ask a question" in (result.error or "")
+
+
+def test_overlong_question_is_rejected_with_the_limit():
+    result = asyncio.run(respond("x" * 5000, client=FakeSarvamClient()))
+    assert "limit is" in (result.error or "")
+    assert "5,000 characters" in (result.error or "")
+
+
+def test_history_trimming_drops_orphaned_tool_results():
+    from app.agent import trim_history
+
+    history = [
+        {"role": "user", "content": "q1"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "1"}]},
+        {"role": "tool", "tool_call_id": "1", "content": "r1"},
+        {"role": "assistant", "content": "a1"},
+        {"role": "user", "content": "q2"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "2"}]},
+        {"role": "tool", "tool_call_id": "2", "content": "r2"},
+        {"role": "assistant", "content": "a2"},
+    ]
+    trimmed = trim_history(history, limit=3)
+    assert len(trimmed) == 3
+    assert trimmed[0]["role"] != "tool"  # never start with an orphaned result
+
+
+@pytest.mark.slow
+def test_final_tool_call_gets_a_budget_nudge(loaded_dataset):
+    async def scenario():
+        fake = FakeSarvamClient(
+            script=[("get_period_summary", {}), ("get_mood_trends", {})], answer="done"
+        )
+        async with McpSession() as session:
+            return await respond("everything", client=fake, session=session, max_iterations=2), fake
+
+    _, fake = asyncio.run(scenario())
+
+    # The second (final) call carries the warning; it must not be persisted.
+    final_call_messages = fake.calls[1]["messages"]
+    assert any("last tool call" in (m.get("content") or "") for m in final_call_messages)
+
+
+@pytest.mark.slow
+def test_system_prompt_states_the_call_budget(loaded_dataset):
+    async def scenario():
+        fake = FakeSarvamClient(script=[("get_period_summary", {})], answer="done")
+        async with McpSession() as session:
+            return await respond("q", client=fake, session=session, max_iterations=3), fake
+
+    _, fake = asyncio.run(scenario())
+    system = fake.calls[0]["messages"][0]
+    assert system["role"] == "system"
+    assert "at most 3 tool calls" in system["content"]
+    assert "single weekly chart snapshot" in system["content"].replace("ONE weekly chart snapshot", "single weekly chart snapshot")

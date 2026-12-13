@@ -16,6 +16,7 @@ forwarded explicitly in :func:`server_parameters`. Getting this wrong looks like
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import os
@@ -154,7 +155,22 @@ class McpSession:
 
         started = time.perf_counter()
         try:
-            result = await self._session.call_tool(name, arguments or {})
+            # Every tool is local and returns in milliseconds, so a hang means
+            # something is wrong rather than slow -- don't block the UI on it.
+            result = await asyncio.wait_for(
+                self._session.call_tool(name, arguments or {}),
+                timeout=config.TOOL_TIMEOUT_SECONDS,
+            )
+        except TimeoutError:
+            return ToolOutcome(
+                tool=name,
+                ok=False,
+                error=(
+                    f"{name} did not respond within {config.TOOL_TIMEOUT_SECONDS:.0f}s and was "
+                    f"abandoned. Check the server log for a stuck query."
+                ),
+                elapsed_ms=round((time.perf_counter() - started) * 1000, 1),
+            )
         except Exception as exc:  # noqa: BLE001 - transport or server crash
             return ToolOutcome(
                 tool=name,

@@ -28,8 +28,8 @@ from music_mcp import config, data, tools
 # ---------------------------------------------------------------------------
 
 
-def test_registry_holds_eleven_unique_callables():
-    assert len(tools.TOOLS) == 11
+def test_registry_holds_twelve_unique_callables():
+    assert len(tools.TOOLS) == 12
     names = [fn.__name__ for fn in tools.TOOLS]
     assert len(names) == len(set(names))
     assert all(callable(fn) for fn in tools.TOOLS)
@@ -81,6 +81,7 @@ def test_all_tools_return_the_shared_envelope(loaded_dataset):
         "compare_taste_with_charts": lambda: tools.compare_taste_with_charts(days=90),
         "find_trending_matches": lambda: tools.find_trending_matches(exclude_recent_days=0),
         "create_playlist": lambda: tools.create_playlist(length=5, exclude_recent_days=0),
+        "get_global_trends": lambda: tools.get_global_trends(),
         "run_aggregate_query": lambda: tools.run_aggregate_query(
             dataset="listening_history", metric="count", group_by="genre"
         ),
@@ -306,3 +307,43 @@ def test_stdio_roundtrip_lists_and_calls(loaded_dataset):
                     return payload
 
     asyncio.run(scenario())
+
+
+# ---------------------------------------------------------------------------
+# The catalogue tool
+# ---------------------------------------------------------------------------
+
+
+def test_global_trends_describes_the_snapshot(loaded_dataset):
+    payload = tools.get_global_trends()
+    assert payload["snapshot_date"] is None or isinstance(payload["snapshot_date"], str)
+    assert payload["totals"]["catalogue_tracks"] == 20
+    # 3 played tracks carry a rank, plus 6 of the 8 unplayed ones.
+    assert payload["totals"]["charted_tracks"] == 9
+    assert payload["meta"]["is_snapshot"] is True
+    assert "single snapshot" in payload["summary"]
+
+
+def test_global_trends_reports_movement(loaded_dataset):
+    payload = tools.get_global_trends()
+    assert payload["totals"]["rising_tracks"] >= 1
+    assert payload["totals"]["falling_tracks"] >= 1
+    climbers = {row["track_name"] for row in payload["top_climbers"]}
+    assert climbers  # trk_102 climbed 20 places
+
+
+def test_global_trends_caps_the_rows_it_returns(loaded_dataset):
+    payload = tools.get_global_trends(top_n=2)
+    assert len(payload["genres"]) <= 2
+    assert len(payload["top_climbers"]) <= 2
+
+
+# ---------------------------------------------------------------------------
+# Guard rails
+# ---------------------------------------------------------------------------
+
+
+def test_absurd_exclusion_list_is_rejected_not_truncated(loaded_dataset):
+    with pytest.raises(ToolError) as excinfo:
+        tools.create_playlist(length=5, exclude_tracks=[f"trk_{i}" for i in range(500)])
+    assert "at most" in str(excinfo.value)

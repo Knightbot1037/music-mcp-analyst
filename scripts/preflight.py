@@ -75,7 +75,7 @@ async def main() -> int:
     try:
         async with McpSession() as session:
             names = session.tool_names
-            report(len(names) == 11, "MCP server", f"{len(names)} tools registered")
+            report(len(names) == 12, "MCP server", f"{len(names)} tools registered")
 
             outcome = await session.call("get_dataset_overview", {})
             report(
